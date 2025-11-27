@@ -1,0 +1,727 @@
+D Flip-Flop (DFF) Modeling
+
+module dff (
+  input wire clk,
+  input wire d,
+  output reg q
+);
+  always @(posedge clk) begin
+    q <= d;
+  end
+endmodule
+
+// Testbench
+module tb_dff;
+  reg clk, d;
+  wire q;
+
+  dff uut (.clk(clk), .d(d), .q(q));
+
+  initial clk = 0;
+  always #5 clk = ~clk; // 10 time unit clock period
+
+  initial begin
+    d = 0;
+    #7 d = 1;
+    #10 d = 0;
+    #10 $stop;
+  end
+
+  initial begin
+    $monitor("Time=%0t clk=%b d=%b q=%b", $time, clk, d, q);
+  end
+endmodule
+
+*********************************************************************************************************************
+Asynchronous Memory Modeling (Using a Datasheet style)
+
+module async_memory (
+  input wire clk,
+  input wire [3:0] addr,
+  input wire we,
+  input wire [7:0] din,
+  output reg [7:0] dout
+);
+
+  reg [7:0] mem [0:15];  // 16x8 memory
+
+  always @(posedge clk) begin
+    if (we)
+      mem[addr] <= din;
+  end
+
+  always @(*) begin
+    dout = mem[addr];  // asynchronous read
+  end
+
+endmodule
+
+// Testbench
+module tb_async_memory;
+  reg clk, we;
+  reg [3:0] addr;
+  reg [7:0] din;
+  wire [7:0] dout;
+
+  async_memory uut (.clk(clk), .addr(addr), .we(we), .din(din), .dout(dout));
+
+  initial clk = 0;
+  always #5 clk = ~clk;
+
+  initial begin
+    we = 1; addr = 4'h0; din = 8'hAA;
+    #10 addr = 4'h1; din = 8'h55;
+    #10 we = 0; addr = 4'h0;
+    #10 addr = 4'h1;
+    #10 $stop;
+  end
+
+  initial begin
+    $monitor("Time=%0t clk=%b addr=%h we=%b din=%h dout=%h", $time, clk, addr, we, din, dout);
+  end
+endmodule
+
+******************************************************************************************************************
+Assignment using Basic Primitives and Operators (Example: 2-input AND gate)
+
+module and_gate (
+  input wire a,
+  input wire b,
+  output wire y
+);
+  assign y = a & b;  // basic operator and
+endmodule
+
+// Testbench
+module tb_and_gate;
+  reg a, b;
+  wire y;
+
+  and_gate uut (.a(a), .b(b), .y(y));
+
+  initial begin
+    a = 0; b = 0; #5;
+    a = 0; b = 1; #5;
+    a = 1; b = 0; #5;
+    a = 1; b = 1; #5;
+    $stop;
+  end
+
+  initial begin
+    $monitor("Time=%0t a=%b b=%b y=%b", $time, a, b, y);
+  end
+endmodule
+
+***********************************************************************************************************************
+D Latch Using NAND Gates Only (from SR Latch)
+
+module d_latch_nand (
+  input wire d,
+  input wire en,
+  output wire q,
+  output wire qn
+);
+  wire d_bar, s, r;
+
+  // Invert d using NAND
+  nand (d_bar, d, d);
+
+  nand (s, d, en);
+  nand (r, d_bar, en);
+
+  nand (q, s, qn);
+  nand (qn, r, q);
+endmodule
+
+// Testbench
+module tb_d_latch_nand;
+  reg d, en;
+  wire q, qn;
+
+  d_latch_nand uut (.d(d), .en(en), .q(q), .qn(qn));
+
+  initial begin
+    en = 0; d = 0; #10;
+    en = 1; d = 0; #10;
+    d = 1; #10;
+    en = 0; d = 0; #10;
+    $stop;
+  end
+
+  initial begin
+    $monitor("Time=%0t en=%b d=%b q=%b qn=%b", $time, en, d, q, qn);
+  end
+endmodule
+
+******************************************************************************************************************************
+4 (continued). D Latch Using NOR Gates Only (from SR Latch)
+
+module d_latch_nor (
+  input wire d,
+  input wire en,
+  output wire q,
+  output wire qn
+);
+  wire d_bar, s, r;
+
+  // Invert d using NOR
+  nor (d_bar, d, d);
+
+  nor (s, d, en);
+  nor (r, d_bar, en);
+
+  nor (q, s, qn);
+  nor (qn, r, q);
+endmodule
+
+// Testbench similar to previous just replace module name with d_latch_nor
+
+**********************************************************************************************************************************
+T Flip-Flop Using Latches with Asynchronous Set and Clear
+
+module t_flip_flop (
+  input wire clk,
+  input wire t,
+  input wire async_set,
+  input wire async_clear,
+  output reg q
+);
+  wire d_latch_q;
+  reg d;
+
+  // T Flip-Flop behavior: toggles q when t=1 at clock edge
+
+  // Level-sensitive D latch  (master latch)
+  reg m_latch_q;
+  always @(*) begin
+    d = t ^ q;  // toggle q if t=1
+  end
+
+  always @(posedge clk or posedge async_set or posedge async_clear) begin
+    if (async_clear)
+      q <= 0;
+    else if (async_set)
+      q <= 1;
+    else
+      q <= d;
+  end
+endmodule
+
+// Testbench
+module tb_t_flip_flop;
+  reg clk, t, async_set, async_clear;
+  wire q;
+
+  t_flip_flop uut (.clk(clk), .t(t), .async_set(async_set), .async_clear(async_clear), .q(q));
+
+  initial clk = 0;
+  always #5 clk = ~clk;
+
+  initial begin
+    async_clear = 1; async_set = 0; t = 0;
+    #10 async_clear = 0;
+    #10 t = 1;
+    #20 t = 0;
+    #10 async_set = 1;
+    #10 async_set = 0;
+    #20 $stop;
+  end
+
+  initial begin
+    $monitor("Time=%0t clk=%b t=%b async_set=%b async_clear=%b q=%b", $time, clk, t, async_set, async_clear, q);
+  end
+endmodule
+
+*********************************************************************************************************************************
+Frequency Divide by 8 Using T Flip-Flop
+
+module freq_div8(
+  input wire clk,
+  input wire async_reset,
+  output reg [2:0] count
+);
+
+  always @(posedge clk or posedge async_reset) begin
+    if (async_reset)
+      count <= 3'b000;
+    else 
+      count <= count + 1;  // counting modulo 8
+  end
+endmodule
+
+
+// Testbench
+module tb_freq_div8;
+  reg clk, async_reset;
+  wire [2:0] count;
+
+  freq_div8 uut (.clk(clk), .async_reset(async_reset), .count(count));
+
+  initial clk = 0;
+  always #5 clk = ~clk; 
+
+  initial begin
+    async_reset = 1; #10;
+    async_reset = 0;
+    #100;
+    $stop;
+  end
+
+  initial 
+    $monitor("Time=%0t clk=%b async_reset=%b count=%b", $time, clk, async_reset, count);
+endmodule
+
+********************************************************************************************************************************
+Parallel In Parallel Out 8-bit Rotational Right Shift Register with Synchronous Load
+
+module prr_shift_reg_nonblocking(
+  input wire clk,
+  input wire load,
+  input wire [7:0] d_in,
+  output reg [7:0] q
+);
+
+  always @(posedge clk) begin
+    if (load)
+      q <= d_in;             // non-blocking load
+    else
+      q <= {q[0], q[7:1]};  // rotate right by 1 bit
+  end
+
+endmodule
+
+// Testbench
+module tb_prr_shift_reg;
+  reg clk, load;
+  reg [7:0] d_in;
+  wire [7:0] q_block, q_nonblock;
+
+  prr_shift_reg_blocking dut_block (.clk(clk), .load(load), .d_in(d_in), .q(q_block));
+  prr_shift_reg_nonblocking dut_nonblock (.clk(clk), .load(load), .d_in(d_in), .q(q_nonblock));
+
+  initial clk = 0;
+  always #5 clk = ~clk;
+
+  initial begin
+    load = 1; d_in = 8'hA5;
+    #10 load = 0;   // start shifting
+    #40 load = 1; d_in = 8'h3C;
+    #10 load = 0;
+    #40;
+    $stop;
+  end
+
+  initial begin
+    $monitor("Time=%0t clk=%b load=%b d_in=%h block_q=%h nonblock_q=%h", $time, clk, load, d_in, q_block, q_nonblock);
+  end
+endmodule
+
+********************************************************************************************************************************
+Parity Function Using Verilog Functions and XOR Operation
+
+module parity_16bit (
+  input wire [15:0] din,
+  output wire parity
+);
+
+  // 1-bit XOR function
+  function automatic xor2(input bit a, input bit b);
+    xor2 = a ^ b;
+  endfunction
+
+  // parity function using xor2 to fold bits
+  function automatic parity_func(input [15:0] data);
+    integer i;
+    reg result;
+    begin
+      result = data[0];
+      for (i = 1; i < 16; i = i + 1) begin
+        result = xor2(result, data[i]);
+      end
+      parity_func = result;
+    end
+  endfunction
+
+  assign parity = parity_func(din);
+
+endmodule
+
+// Testbench
+module tb_parity_16bit;
+  reg [15:0] din;
+  wire parity;
+
+  parity_16bit uut (.din(din), .parity(parity));
+
+  initial begin
+    din = 16'h0001; #10;
+    din = 16'hAAAA; #10;
+    din = 16'hFFFF; #10;
+    $stop;
+  end
+
+  initial begin
+    $monitor("Time=%0t din=%h parity=%b", $time, din, parity);
+  end
+endmodule
+
+****************************************************************************************************************************
+16x16 Bidirectional Memory with Tri-state Buffer on Output Only
+
+module bidir_mem_16x16 (
+  input wire clk,
+  input wire we,
+  input wire [3:0] addr,
+  inout wire [15:0] data
+);
+  reg [15:0] mem [15:0];
+  reg [15:0] data_out;
+  reg oe;  // output enable for tri-state buffers
+
+  // Write operation (no tri-state on input)
+  always @(posedge clk) begin
+    if (we)
+      mem[addr] <= data;  // direct write
+  end
+
+  // Data output assignment with tri-state buffering
+  always @(addr, mem, we) begin
+    oe = ~we;            // output enabled only when not writing
+    if (oe)
+      data_out = mem[addr];
+    else
+      data_out = 16'bz;  // high-impedance when writing
+  end
+
+  // Bidirectional bus with bufif1 (tri-state buffer)
+  genvar i;
+  generate
+    for(i=0; i<16; i=i+1) begin : bus_buf
+      bufif1(data[i], data_out[i], oe);
+    end
+  endgenerate
+endmodule
+
+// Testbench
+module tb_bidir_mem_16x16;
+  reg clk, we;
+  reg [3:0] addr;
+  reg [15:0] data_in;
+  wire [15:0] data;
+
+  reg [15:0] data_drive;  // drives data bus when writing
+  assign data = we ? data_drive : 16'bz;  // tristate behavior for data bus input
+
+  bidir_mem_16x16 uut (.clk(clk), .we(we), .addr(addr), .data(data));
+
+  initial clk = 0;
+  always #5 clk = ~clk;
+
+  initial begin
+    we = 1; addr = 0; data_drive = 16'hA5A5; #10;
+    addr = 1; data_drive = 16'h5AA5; #10;
+    we = 0; addr = 0; #10;
+    addr = 1; #10;
+    $stop;
+  end
+
+  initial begin
+    $monitor("Time=%0t clk=%b we=%b addr=%h data=%h", $time, clk, we, addr, data);
+  end
+endmodule
+*********************************************************************************************************************************************
+8x8 Sequential Multiplier with Async Reset, Sync Load, Output Valid
+
+module seq_multiplier(
+  input wire clk,
+  input wire async_rst,
+  input wire sync_load,
+  input wire [7:0] a,
+  input wire [7:0] b,
+  output reg [15:0] product,
+  output reg valid
+);
+  reg [7:0] multiplicand, multiplier;
+  reg [15:0] acc;
+  reg [3:0] count;
+  reg busy;
+
+  always @(posedge clk or posedge async_rst) begin
+    if (async_rst) begin
+      product <= 0;
+      acc <= 0;
+      multiplier <= 0;
+      multiplicand <= 0;
+      count <= 0;
+      valid <= 0;
+      busy <= 0;
+    end else if (sync_load) begin
+      multiplicand <= a;
+      multiplier <= b;
+      acc <= 0;
+      count <= 0;
+      busy <= 1;
+      valid <= 0;
+    end else if (busy) begin
+      if (multiplier[0])
+        acc <= acc + (multiplicand << count);
+      multiplier <= multiplier >> 1;
+      count <= count + 1;
+      if (count == 7) begin
+        product <= acc + (multiplier[0] ? multiplicand << count : 0);
+        busy <= 0;
+        valid <= 1;
+      end
+    end else begin
+      valid <= 0;
+    end
+  end
+endmodule
+
+// Self-testing Testbench
+module tb_seq_multiplier;
+  reg clk, async_rst, sync_load;
+  reg [7:0] a, b;
+  wire [15:0] product;
+  wire valid;
+
+  seq_multiplier uut (.clk(clk), .async_rst(async_rst), .sync_load(sync_load), .a(a), .b(b), .product(product), .valid(valid));
+
+  initial clk = 0;
+  always #5 clk = ~clk;
+
+  initial begin
+    async_rst = 1; sync_load = 0; a = 0; b = 0; #10;
+    async_rst = 0; 
+    a = 8'h0F; b = 8'h03; sync_load = 1; #10;
+    sync_load = 0; 
+    wait(valid == 1);
+    $display("Test 1: %d * %d = %d", a, b, product);
+    if (product !== a*b) $error("Mismatch!");
+
+    a = 8'hAB; b = 8'h12; sync_load = 1; #10;
+    sync_load = 0;
+    wait(valid == 1);
+    $display("Test 2: %d * %d = %d", a, b, product);
+    if (product !== a*b) $error("Mismatch!");
+
+    $stop;
+  end
+endmodule
+
+*********************************************************************************************************************************************
+Configurable Synchronous FIFO (128x8) with Verification for 8x4 and 16x8
+
+`define DATA_WIDTH 8
+`define FIFO_DEPTH 128
+
+`include "fifo_def.vh"
+
+module fifo_sync #(parameter DATA_WIDTH = `DATA_WIDTH, FIFO_DEPTH = `FIFO_DEPTH) (
+  input wire clk,
+  input wire reset,
+  input wire wr_en,
+  input wire rd_en,
+  input wire [DATA_WIDTH-1:0] din,
+  output reg [DATA_WIDTH-1:0] dout,
+  output reg full,
+  output reg empty,
+  output reg [clog2(FIFO_DEPTH)-1:0] count
+);
+  reg [DATA_WIDTH-1:0] mem [0:FIFO_DEPTH-1];
+  reg [clog2(FIFO_DEPTH)-1:0] wr_ptr, rd_ptr;
+
+  function integer clog2(input integer depth);
+    integer i;
+    begin
+      i=0;
+      while((2 ** i) < depth) i = i + 1;
+      clog2 = i;
+    end
+  endfunction
+
+  always @(posedge clk or posedge reset) begin
+    if (reset) begin
+      wr_ptr <= 0; rd_ptr <= 0; count <= 0;
+      full <= 0; empty <= 1; dout <= 0;
+    end else begin
+      // Write operation
+      if (wr_en && !full) begin
+        mem[wr_ptr] <= din;
+        wr_ptr <= wr_ptr + 1;
+        count <= count + 1;
+      end
+      // Read operation
+      if (rd_en && !empty) begin
+        dout <= mem[rd_ptr];
+        rd_ptr <= rd_ptr + 1;
+        count <= count - 1;
+      end
+
+      full <= (count == FIFO_DEPTH);
+      empty <= (count == 0);
+    end
+  end
+endmodule
+
+
+module tb_fifo_sync;
+  reg clk, reset, wr_en, rd_en;
+  reg [15:0] din;
+  wire [15:0] dout;
+  wire full, empty;
+  wire [3:0] count;
+
+  // Test 8x4 FIFO
+  fifo_sync #(.DATA_WIDTH(8), .FIFO_DEPTH(4)) fifo8x4 (
+    .clk(clk),
+    .reset(reset),
+    .wr_en(wr_en),
+    .rd_en(rd_en),
+    .din(din[7:0]),
+    .dout(dout[7:0]),
+    .full(full),
+    .empty(empty),
+    .count(count)
+  );
+
+  initial clk = 0;
+  always #5 clk = ~clk;
+
+  initial begin
+    reset = 1; wr_en = 0; rd_en = 0; din = 0;
+    #20 reset = 0;
+
+    // Write data
+    repeat (5) begin
+      #10 wr_en = 1; din = din + 1;
+      #10 wr_en = 0;
+    end
+
+    // Read data
+    repeat (5) begin
+      #10 rd_en = 1;
+      #10 rd_en = 0;
+    end
+
+    $stop;
+  end
+
+  initial begin
+    $monitor("Time=%0t clk=%b reset=%b wr_en=%b rd_en=%b din=%h dout=%h full=%b empty=%b count=%d", $time, clk, reset, wr_en, rd_en, din, dout, full, empty, count);
+  end
+endmodule
+
+***********************************************************************************************************************************************
+UDP for Positive Edge Triggered D Flip-Flop with Async Reset and Set
+
+primitive dff_udp (q, clk, d, reset, set);
+  output q;
+  reg q;
+  input clk, d, reset, set;
+
+  table
+  // clk  d  reset set : q  : q_next
+    ?    ?  1     ?   : ?  : 0;    // async reset active
+    ?    ?  ?     1   : ?  : 1;    // async set active
+    (01) 0  0     0   : ?  : 0;    // posedge clk loads 0
+    (01) 1  0     0   : ?  : 1;    // posedge clk loads 1
+    (?0) ?  0     0   : q  : q;    // clk stable, hold
+    (?1) ?  0     0   : q  : q;
+  endtable
+endprimitive
+
+module dff_async (
+  input clk, d, reset, set,
+  output q
+);
+  dff_udp udp_inst (q, clk, d, reset, set);
+endmodule
+
+*********************************************************************************************************************************************8
+Mod 3 Counter Using D Flip-Flop UDP
+
+module mod3_counter (
+  input clk,
+  input reset,
+  output reg [1:0] count
+);
+  wire d0, d1;
+
+  // Next state logic for modulo 3 counter (0,1,2,0...)
+  assign d0 = ~count[0];                  // toggles every clock
+  assign d1 = (count[0]) ? ~count[1] : count[1];  // toggle on count0 high
+
+  always @(posedge clk or posedge reset) begin
+    if (reset)
+      count <= 2'b00;
+    else
+      count <= {d1, d0};
+  end
+endmodule
+
+**************************************************************************************************************************************************
+ Design a Priority resolver. The resolver receives four requests req_a, req_b, req_c,
+req_d and generates four grants gnt_a, gnt_b, gnt_c, gnt_d. At initial stage A has
+higher priority over B, B has higher priority over C and D has the least priority.
+Requests are sampled only if busy is low. At the later stages, resolver uses Least
+Recently Used Algorithm for generating grants based on requests received. On
+transcript display the devices that are generating request and the device that is
+provided grant.
+
+module priority_resolver (
+  input clk,
+  input reset,
+  input busy,
+  input req_a, req_b, req_c, req_d,
+  output reg gnt_a, gnt_b, gnt_c, gnt_d
+);
+  // Priority 0: A > B > C > D initially
+  // Later stages: LRU-based grant selection among pending requests
+
+  reg [3:0] requests;
+  reg [3:0] grants;
+  reg [3:0] lru_mask;  // Tracks last granted mask for LRU
+
+  always @(posedge clk or posedge reset) begin
+    if (reset) begin
+      grants <= 4'b0000;
+      lru_mask <= 4'b0000;
+    end else if (!busy) begin
+      requests <= {req_a, req_b, req_c, req_d};
+
+      // Initial Priority Handling
+      if (requests[3]) grants <= 4'b1000;  // A
+      else if (requests[2]) grants <= 4'b0100; // B
+      else if (requests[1]) grants <= 4'b0010; // C
+      else if (requests[0]) grants <= 4'b0001; // D
+      else grants <= 4'b0000;
+
+      // Update LRU mask on grant
+      if (grants != 4'b0000)
+        lru_mask <= grants;
+    end else begin
+      // Later stages: LRU grant among requests but excluding last granted
+      reg [3:0] pending;
+      pending = requests & ~lru_mask;  
+
+      if (pending[3]) grants <= 4'b1000;
+      else if (pending[2]) grants <= 4'b0100;
+      else if (pending[1]) grants <= 4'b0010;
+      else if (pending[0]) grants <= 4'b0001;
+      else grants <= requests & lru_mask;  // fallback to previous if none new
+
+      if (grants != 4'b0000)
+        lru_mask <= grants;
+    end
+  end
+
+  always @* begin
+    {gnt_a, gnt_b, gnt_c, gnt_d} = grants;
+  end
+endmodule
+
+initial begin
+  $monitor("Time=%0t: ReqA=%b ReqB=%b ReqC=%b ReqD=%b | GntA=%b GntB=%b GntC=%b GntD=%b", 
+            $time, req_a, req_b, req_c, req_d, gnt_a, gnt_b, gnt_c, gnt_d);
+end
